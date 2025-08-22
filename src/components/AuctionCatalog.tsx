@@ -1,17 +1,33 @@
 import { useQuery } from "convex/react";
 import { api } from "../../convex/_generated/api";
 import { AuctionCard } from "./AuctionCard";
-import { useState } from "react";
+import { useState, useMemo } from "react";
 
 export function AuctionCatalog() {
   const [status, setStatus] = useState<"live" | "ended">("live");
   
-  const result = useQuery(api.items.list, {
+  const catalogData = useQuery(api.items.list, {
     paginationOpts: { numItems: 100, cursor: null },
     status,
   });
+  
+  const itemIds = useMemo(
+    () => (catalogData ? catalogData.page.map((i) => i._id) : []),
+    [catalogData]
+  );
 
-  if (!result) {
+  const liveUpdates = useQuery(api.realtime.subscribeToItems, { itemIds });
+
+  const mergedItems = useMemo(() => {
+    if (!catalogData) return [];
+    return catalogData.page.map((item) => {
+      const patch = liveUpdates?.find((u) => u && u._id === item._id);
+      return patch ? { ...item, ...patch } : item;
+    });
+  }, [catalogData, liveUpdates]);
+
+
+  if (!catalogData) {
     return (
       <div className="flex justify-center py-20">
         <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
@@ -47,14 +63,14 @@ export function AuctionCatalog() {
         </div>
       </div>
 
-      {result.page.length === 0 ? (
+      {mergedItems.length === 0 ? (
         <div className="text-center py-20">
           <p className="text-gray-500">No {status} auctions found</p>
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {result.page.map((item) => (
-            <AuctionCard key={item._id} item={item} />
+          {mergedItems.map((item) => (
+            <AuctionCard key={item._id} item={item}/>
           ))}
         </div>
       )}

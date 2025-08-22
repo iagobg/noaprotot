@@ -22,17 +22,14 @@ export function AuctionCard({ item }: AuctionCardProps) {
   const [timeLeft, setTimeLeft] = useState("");
   
   // Real-time subscription for this item
-  const liveData = useQuery(api.realtime.subscribeToItem, { itemId: item._id });
   const placeBid = useMutation(api.bids.placeBid);
-  
-  // Use live data if available, fallback to prop data
-  const currentData = liveData || item;
+
   
   // Update time left every second
   useEffect(() => {
     const updateTimeLeft = () => {
       const now = Date.now();
-      const remaining = currentData.expiringAt - now;
+      const remaining = item.expiringAt - now;
       
       if (remaining <= 0) {
         setTimeLeft("Ended");
@@ -55,14 +52,14 @@ export function AuctionCard({ item }: AuctionCardProps) {
     updateTimeLeft();
     const interval = setInterval(updateTimeLeft, 1000);
     return () => clearInterval(interval);
-  }, [currentData.expiringAt]);
+  }, [item.expiringAt]);
   
   const handleBid = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!bidAmount || isSubmitting) return;
     
     const amount = parseFloat(bidAmount);
-    const minBid = Math.min((currentData.lastBidValue / 100) + 1,currentData.lastBidValue/100*1.05);
+    const minBid = Math.min((item.lastBidValue / 100) + 1,item.lastBidValue/100*1.05);
     
     if (isNaN(amount)) {
       toast.error("Please enter a valid bid amount");
@@ -95,10 +92,10 @@ export function AuctionCard({ item }: AuctionCardProps) {
     }
   };
   
-  const isLive = currentData.status === "live" && Date.now() < currentData.expiringAt;
+  const isLive = item.status === "live" && Date.now() < item.expiringAt;
   const nextBid = Math.min(
-  currentData.lastBidValue/100 * 1.05, 
-  currentData.lastBidValue/100 + 1
+  item.lastBidValue/100 * 1.05, 
+  item.lastBidValue/100 + 1
 );
 
   return (
@@ -121,7 +118,7 @@ export function AuctionCard({ item }: AuctionCardProps) {
           <div className="flex justify-between items-center">
             <span className="text-sm text-gray-500">Current Bid:</span>
             <span className="text-xl font-bold text-blue-600">
-              ${(currentData.lastBidValue / 100).toFixed(2)}
+              ${(item.lastBidValue / 100).toFixed(2)}
             </span>
           </div>
           
@@ -140,7 +137,7 @@ export function AuctionCard({ item }: AuctionCardProps) {
                 <input
                   type="number"
                   step="0.01"
-                  defaultValue={currentData.lastBidValue/100}
+                  defaultValue={item.lastBidValue/100}
                   onChange={(e) => setBidAmount(e.target.value)}
                   placeholder={`Min: ${(nextBid).toFixed(2)}`}
                   className="flex-1 px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"

@@ -14,8 +14,7 @@ export const subscribeToItem = query({
       status: item.status,
       lastBidValue: item.lastBidValue,
       expiringAt: item.expiringAt,
-      lastBidderId: item.lastBidderId,
-      sellerId: item.sellerId
+      lastBidderId: item.lastBidderId
     };
   },
 });
