@@ -10,31 +10,57 @@ export const list = query({
     category: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
+    const base = ctx.db.query("items");
+    
+    let indexed;
     if (args.status && args.category) {
-      return await ctx.db
-        .query("items")
-        .withIndex("by_category_status", (q) => 
-          q.eq("category", args.category!).eq("status", args.status!)
-        )
-        .order("desc")
-        .paginate(args.paginationOpts);
+      indexed = base.withIndex("by_category_status", (q) => 
+        q.eq("category", args.category!).eq("status", args.status!)
+      );
     } else if (args.status) {
-      return await ctx.db
-        .query("items")
-        .withIndex("by_status_expiringAt", (q) => 
-          q.eq("status", args.status!)
-        )
-        .order("desc")
-        .paginate(args.paginationOpts);
+      indexed = base.withIndex("by_status_expiringAt", (q) => 
+        q.eq("status", args.status!)
+      );
     }
     
-    return await ctx.db
-      .query("items")
-      .order("desc")
-      .paginate(args.paginationOpts);
+    const toPaginate = indexed ?? base;
+    const paginated = await toPaginate.order("desc").paginate(args.paginationOpts);
+    
+    // Return only IDs
+    return {
+      page: paginated.page.map((item) => item._id),
+      isDone: paginated.isDone,
+      continueCursor: paginated.continueCursor,
+    };
   },
 });
 
+export const getStatics = query({
+  args: { itemIds: v.array(v.id("items")) },
+  handler: async (ctx, args) => {
+    const items = await Promise.all(
+      args.itemIds.map(async (id) => {
+        const item = await ctx.db.get(id);
+        if (!item) return null;
+        return {
+          _id: item._id,
+          title: item.title,
+          description: item.description,
+          category: item.category,
+        };
+      })
+    );
+    const result: Record<string, { _id: string; title: string; description: string; category: string } | null> = {};
+    items.forEach((item, index) => {
+      if (item) {
+        result[args.itemIds[index]] = item;
+      }
+    });
+    return result;
+  },
+});
+
+// ... rest of the file unchanged
 export const get = query({
   args: { itemId: v.id("items") },
   handler: async (ctx, args) => {
@@ -101,7 +127,6 @@ export const myItems = query({
   },
 });
 
-// Internal mutation to end auctions
 export const endAuction = internalMutation({
   args: { itemId: v.id("items") },
   handler: async (ctx, args) => {
@@ -110,11 +135,9 @@ export const endAuction = internalMutation({
     
     const updates: any = { status: "ended" as const };
     
-    // If there was a last bidder, they win
     if (item.lastBidderId) {
       updates.winnerId = item.lastBidderId;
       
-      // Create transaction
       await ctx.db.insert("transactions", {
         itemId: args.itemId,
         sellerId: item.sellerId,

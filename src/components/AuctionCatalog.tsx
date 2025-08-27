@@ -1,39 +1,38 @@
 import { useQuery } from "convex/react";
 import { api } from "../../convex/_generated/api";
 import { AuctionCard } from "./AuctionCard";
-import { useState, useMemo } from "react";
+import { useState } from "react";
+import { Id } from "../../convex/_generated/dataModel";
+
+interface StaticData {
+  _id: Id<"items">;
+  title: string;
+  description: string;
+  category: string;
+}
 
 export function AuctionCatalog() {
   const [status, setStatus] = useState<"live" | "ended">("live");
   
-  const catalogData = useQuery(api.items.list, {
+  const result = useQuery(api.items.list, {
     paginationOpts: { numItems: 100, cursor: null },
     status,
   });
-  
-  const itemIds = useMemo(
-    () => (catalogData ? catalogData.page.map((i) => i._id) : []),
-    [catalogData]
-  );
 
-  const liveUpdates = useQuery(api.realtime.subscribeToItems, { itemIds });
+  const ids = result?.page;
+  const staticItems = useQuery(api.items.getStatics, ids ? { itemIds: ids } : "skip") as Record<string, StaticData> | undefined;
 
-  const mergedItems = useMemo(() => {
-    if (!catalogData) return [];
-    return catalogData.page.map((item) => {
-      const patch = liveUpdates?.find((u) => u && u._id === item._id);
-      return patch ? { ...item, ...patch } : item;
-    });
-  }, [catalogData, liveUpdates]);
+  console.log('Loading:', { result, staticItems }); // Debug log
 
-
-  if (!catalogData) {
+  if (!result || !staticItems) {
     return (
       <div className="flex justify-center py-20">
         <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
       </div>
     );
   }
+
+  const idsF = result.page;
 
   return (
     <div>
@@ -63,15 +62,26 @@ export function AuctionCatalog() {
         </div>
       </div>
 
-      {mergedItems.length === 0 ? (
+      {idsF.length === 0 ? (
         <div className="text-center py-20">
           <p className="text-gray-500">No {status} auctions found</p>
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {mergedItems.map((item) => (
-            <AuctionCard key={item._id} item={item}/>
-          ))}
+          {idsF.map((id) => {
+            const staticData = staticItems[id];
+            console.log('Rendering card for ID:', id, 'with data:', staticData); // Debug log
+            if (!staticData) {
+              return null; // Skip rendering if staticData is missing
+            }
+            return (
+              <AuctionCard
+                key={id}
+                itemId={id}
+                staticData={staticData}
+              />
+            );
+          })}
         </div>
       )}
     </div>
